@@ -1,0 +1,81 @@
+version: '3.8'
+
+services:
+  # PostgreSQL Database (optional - comment out if using local database)
+  postgres:
+    image: postgres:16-alpine
+    container_name: hts-postgres
+    environment:
+      POSTGRES_USER: ${DB_USER:-postgres}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-postgres}
+      POSTGRES_DB: ${DB_NAME:-hts}
+    ports:
+      - "${DB_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-postgres}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - hts-network
+    profiles:
+      - with-db  # Only start if explicitly requested
+
+  # HTS API Server
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: hts-api
+    environment:
+      # Database configuration
+      # For local database: use host.docker.internal (Mac/Windows) or host IP (Linux)
+      # For containerized database: use 'postgres' as host
+      # IMPORTANT: If connecting to local PostgreSQL, set DB_HOST=host.docker.internal
+      # If you see ECONNREFUSED to 127.0.0.1, your .env file may have DB_HOST=localhost
+      DB_HOST: ${DB_HOST:-host.docker.internal}
+      DB_PORT: ${DB_PORT:-5432}
+      DB_NAME: ${DB_NAME:-hts}
+      DB_USER: ${DB_USER:-postgres}
+      DB_PASSWORD: ${DB_PASSWORD:-postgres}
+      DB_SSL: ${DB_SSL:-false}
+      DB_CONNECTION_TIMEOUT: ${DB_CONNECTION_TIMEOUT:-10000}
+      DB_CLEAR_ON_REFRESH: ${DB_CLEAR_ON_REFRESH:-false}
+      
+      # API configuration
+      API_PORT: ${API_PORT:-3001}
+      
+      # Gemini configuration (optional)
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL_ID: ${GEMINI_MODEL_ID:-gemini-2.5-pro}
+      GEMINI_USAGE_LOG: ${GEMINI_USAGE_LOG:-logs/gemini_usage_stats.csv}
+      
+      # HTS Data configuration
+      HTS_YEAR: ${HTS_YEAR:-2025}
+      HTS_REVISION: ${HTS_REVISION:-21}
+      HTS_AUTO_DETECT: ${HTS_AUTO_DETECT:-false}
+      HTS_CSV_URL: ${HTS_CSV_URL:-}
+    ports:
+      - "${API_PORT:-3001}:3001"
+    volumes:
+      # Persist logs
+      - ./logs:/app/logs
+      # Persist CSV exports
+      - ./chapters:/app/chapters
+    # Enable access to host machine for local database
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    networks:
+      - hts-network
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+    driver: local
+
+networks:
+  hts-network:
+    driver: bridge
+
