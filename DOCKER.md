@@ -155,7 +155,7 @@ Key variables (set in `.env` or `docker-compose.yml`):
 
 ### Gemini (Optional)
 - `GEMINI_API_KEY`: Gemini API key
-- `GEMINI_MODEL_ID`: Model to use (default: `gemini-2.5-pro`)
+- `GEMINI_MODEL_ID`: Model to use (default: `gemini-2.5-flash`)
 
 ### HTS Data
 - `HTS_YEAR`: Year for HTS data (default: `2025`)

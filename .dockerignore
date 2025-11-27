@@ -37,10 +37,9 @@ Thumbs.db
 **/__tests__/
 
 # Development files
-# Note: tsconfig.json is NOT excluded - it's needed for TypeScript build
-# Only exclude other tsconfig files (like tsconfig.node.json)
-tsconfig.node.json
-tsconfig.app.json
+# Note: tsconfig files are needed for builds, so not excluding them
+# tsconfig.node.json
+# tsconfig.app.json
 
 # Logs (will be created at runtime)
 logs/*.csv
@@ -51,9 +50,10 @@ logs/*.log
 chapters/*.csv
 !chapters/.gitkeep
 
-# Frontend source (if not needed in backend container)
-frontend/src/
-frontend/public/
-frontend/vite.config.ts
-frontend/tsconfig*.json
-frontend/index.html
+# Frontend source (excluded for backend container, but needed for frontend container)
+# Note: These are NOT excluded because frontend Dockerfile needs them
+# frontend/src/
+# frontend/public/
+# frontend/vite.config.ts
+# frontend/tsconfig*.json
+# frontend/index.html

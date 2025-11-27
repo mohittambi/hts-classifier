@@ -1,0 +1,32 @@
+[Unit]
+Description=HTS API Server
+After=network.target postgresql.service
+Requires=postgresql.service
+
+[Service]
+Type=simple
+User=ubuntu
+WorkingDirectory=/opt/hts
+Environment="NODE_ENV=production"
+EnvironmentFile=/opt/hts/.env
+ExecStart=/usr/bin/node /opt/hts/dist/api/server.js
+Restart=always
+RestartSec=10
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=hts-api
+
+# Security settings
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/hts/logs /opt/hts/chapters
+
+# Resource limits
+LimitNOFILE=65536
+MemoryMax=2G
+
+[Install]
+WantedBy=multi-user.target
+

@@ -180,7 +180,7 @@ The API server can call Gemini to fetch indicative HTS and trade data for a manu
 
    ```env
    GEMINI_API_KEY=your_google_ai_studio_api_key
-   # Optional: Override the default model (gemini-2.5-pro)
+   # Optional: Override the default model (gemini-2.5-flash)
    # GEMINI_MODEL_ID=gemini-2.0-flash-thinking
    ```
 

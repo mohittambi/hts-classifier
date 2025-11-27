@@ -39,7 +39,7 @@ services:
       DB_SSL: "false"
       API_PORT: 3001
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
-      GEMINI_MODEL_ID: ${GEMINI_MODEL_ID:-gemini-2.5-pro}
+      GEMINI_MODEL_ID: ${GEMINI_MODEL_ID:-gemini-2.5-flash}
     ports:
       - "3001:3001"
     volumes:
