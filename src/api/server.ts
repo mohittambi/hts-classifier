@@ -19,6 +19,7 @@ import {
   type GeminiDescriptionRequest,
 } from './services/gemini/index.js';
 import { calculateTariffWithReciprocal } from '../utils/tariffCalculator.js';
+import type { TariffCalculationResult } from '../utils/tariffCalculator.js';
 
 const app = express();
 const PORT = process.env.API_PORT ? Number.parseInt(process.env.API_PORT, 10) : 3001;
@@ -127,10 +128,18 @@ app.get('/api/hts/search', async (req, res): Promise<void> => {
     let paramIndex = 1;
 
     if (q) {
-      sql += ` AND (hts_code ILIKE $${paramIndex} OR description ILIKE $${paramIndex})`;
       const searchTerm = coerceQueryParam(q);
+      sql += ` AND (hts_code ILIKE $${paramIndex} OR description ILIKE $${paramIndex}`;
       params.push(`%${searchTerm}%`);
-      paramIndex++;
+      const normalizedSearch = searchTerm.replace(/[^0-9A-Za-z]/g, '');
+      if (normalizedSearch) {
+        sql += ` OR REGEXP_REPLACE(hts_code, '[^0-9A-Za-z]', '', 'g') ILIKE $${paramIndex + 1})`;
+        params.push(`%${normalizedSearch}%`);
+        paramIndex += 2;
+      } else {
+        sql += ')';
+        paramIndex += 1;
+      }
     }
 
     if (chapter) {
@@ -277,6 +286,247 @@ app.get('/api/fta', async (req, res): Promise<void> => {
   } catch (error) {
     console.error('FTA query error:', error);
     res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+interface AdditionalComponentPayload {
+  label?: string;
+  percentage?: number | string;
+}
+
+interface FeeOptionsPayload {
+  applyHMF?: boolean;
+  hmfRate?: number | string;
+  applyMPF?: boolean;
+  mpfRate?: number | string;
+  mpfMin?: number | string;
+  mpfMax?: number | string;
+}
+
+interface TariffCalculatorRequestBody {
+  htsCode?: string;
+  declaredValue?: number | string;
+  country?: string;
+  applyReciprocal?: boolean;
+  additionalComponents?: AdditionalComponentPayload[];
+  fees?: FeeOptionsPayload;
+}
+
+type BreakdownType = 'duty' | 'fee';
+
+interface TariffBreakdownItem {
+  label: string;
+  percentage: number | null;
+  amount: number | null;
+  type: BreakdownType;
+}
+
+const DEFAULT_HMF_RATE = 0.125; // percent
+const DEFAULT_MPF_RATE = 0.3464; // percent
+const DEFAULT_MPF_MIN = 32; // approximate FY25 min
+const DEFAULT_MPF_MAX = 624; // approximate FY25 max
+
+function toNumber(value: number | string | undefined): number | null {
+  if (value === undefined) {
+    return null;
+  }
+  const num = typeof value === 'number' ? value : Number.parseFloat(value);
+  return Number.isFinite(num) ? num : null;
+}
+
+function sanitizeAdditionalComponents(
+  payload?: AdditionalComponentPayload[]
+): Array<{ label: string; percentage: number }> {
+  if (!Array.isArray(payload)) {
+    return [];
+  }
+
+  return payload
+    .map((item) => {
+      const label = (item.label || '').trim();
+      const percentage = toNumber(item.percentage);
+      if (!label || percentage === null) {
+        return null;
+      }
+      return { label, percentage };
+    })
+    .filter((item): item is { label: string; percentage: number } => Boolean(item));
+}
+
+function sanitizeFeeOptions(payload?: FeeOptionsPayload) {
+  const applyHMF = Boolean(payload?.applyHMF);
+  const hmfRate =
+    toNumber(payload?.hmfRate) ?? DEFAULT_HMF_RATE;
+
+  const applyMPF = Boolean(payload?.applyMPF);
+  const mpfRate =
+    toNumber(payload?.mpfRate) ?? DEFAULT_MPF_RATE;
+  const mpfMin = toNumber(payload?.mpfMin) ?? DEFAULT_MPF_MIN;
+  const mpfMax = toNumber(payload?.mpfMax) ?? DEFAULT_MPF_MAX;
+
+  return {
+    applyHMF,
+    hmfRate,
+    applyMPF,
+    mpfRate,
+    mpfMin,
+    mpfMax,
+  };
+}
+
+function buildTariffBreakdown(
+  calculation: TariffCalculationResult,
+  declaredValue: number,
+  additionalComponents: Array<{ label: string; percentage: number }>,
+  feeOptions: ReturnType<typeof sanitizeFeeOptions>
+): {
+  breakdown: TariffBreakdownItem[];
+  totalDutyAmount: number;
+  totalDutyPercentage: number;
+  feesAmount: number;
+} {
+  const breakdown: TariffBreakdownItem[] = [];
+
+  calculation.components.forEach((component) => {
+    const amount =
+      component.percentage !== null
+        ? Number(((declaredValue * component.percentage) / 100).toFixed(2))
+        : null;
+    breakdown.push({
+      label: component.label,
+      percentage: component.percentage,
+      amount,
+      type: 'duty',
+    });
+  });
+
+  additionalComponents.forEach((component) => {
+    const amount = Number(((declaredValue * component.percentage) / 100).toFixed(2));
+    breakdown.push({
+      label: component.label,
+      percentage: component.percentage,
+      amount,
+      type: 'duty',
+    });
+  });
+
+  const dutyAmount = breakdown
+    .filter((item) => item.type === 'duty')
+    .reduce((sum, item) => sum + (item.amount ?? 0), 0);
+
+  const baseDutyPercentage = calculation.totalPercentage ?? 0;
+  const extraPercentage = additionalComponents.reduce(
+    (sum, component) => sum + component.percentage,
+    0
+  );
+  const totalDutyPercentage = baseDutyPercentage + extraPercentage;
+
+  let feesAmount = 0;
+
+  if (feeOptions.applyHMF && feeOptions.hmfRate) {
+    const amount = Number(((declaredValue * feeOptions.hmfRate) / 100).toFixed(2));
+    breakdown.push({
+      label: 'Harbor Maintenance Fee (HMF)',
+      percentage: feeOptions.hmfRate,
+      amount,
+      type: 'fee',
+    });
+    feesAmount += amount;
+  }
+
+  if (feeOptions.applyMPF && feeOptions.mpfRate) {
+    let amount = (declaredValue * feeOptions.mpfRate) / 100;
+    amount = Math.max(amount, feeOptions.mpfMin ?? amount);
+    amount = Math.min(amount, feeOptions.mpfMax ?? amount);
+    amount = Number(amount.toFixed(2));
+
+    breakdown.push({
+      label: 'Merchandise Processing Fee (MPF)',
+      percentage: feeOptions.mpfRate,
+      amount,
+      type: 'fee',
+    });
+    feesAmount += amount;
+  }
+
+  return {
+    breakdown,
+    totalDutyAmount: Number(dutyAmount.toFixed(2)),
+    totalDutyPercentage,
+    feesAmount: Number(feesAmount.toFixed(2)),
+  };
+}
+
+/**
+ * Tariff calculator endpoint
+ */
+app.post('/api/calculator/tariff', async (req, res): Promise<void> => {
+  try {
+    if (!repository) {
+      res.status(503).json({ error: 'Database not configured' });
+      return;
+    }
+
+    const {
+      htsCode,
+      declaredValue,
+      country,
+      applyReciprocal,
+      additionalComponents: additionalComponentsPayload,
+      fees: feePayload,
+    } =
+      (req.body as TariffCalculatorRequestBody) ?? {};
+
+    if (!htsCode || typeof htsCode !== 'string') {
+      res.status(400).json({ error: 'htsCode is required' });
+      return;
+    }
+
+    const value =
+      typeof declaredValue === 'string'
+        ? Number.parseFloat(declaredValue)
+        : typeof declaredValue === 'number'
+        ? declaredValue
+        : NaN;
+
+    if (!Number.isFinite(value) || value < 0) {
+      res
+        .status(400)
+        .json({ error: 'declaredValue must be a positive number (USD)' });
+      return;
+    }
+
+    const record = await repository.getByHTSCode(htsCode.trim());
+    if (!record) {
+      res.status(404).json({ error: `HTS code ${htsCode} not found` });
+      return;
+    }
+
+    const calculation = calculateTariffWithReciprocal(record, {
+      country,
+      applyReciprocal,
+    });
+
+    const additionalComponents = sanitizeAdditionalComponents(additionalComponentsPayload);
+    const feeOptions = sanitizeFeeOptions(feePayload);
+    const { breakdown, totalDutyAmount, totalDutyPercentage, feesAmount } =
+      buildTariffBreakdown(calculation, value, additionalComponents, feeOptions);
+
+    res.json({
+      data: {
+        ...calculation,
+        totalDutyPercentage,
+        declaredValue: value,
+        currency: 'USD',
+        breakdown,
+        totalDutyAmount,
+        feesAmount,
+        landedCost: Number((value + totalDutyAmount + feesAmount).toFixed(2)),
+      },
+    });
+  } catch (error) {
+    console.error('Tariff calculator error:', error);
+    res.status(500).json({ error: 'Failed to calculate tariff' });
   }
 });
 

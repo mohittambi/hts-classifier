@@ -1536,3 +1536,31 @@ body {
   color: var(--success-color);
 }
 
+/* Tariff calculator breakdown table */
+.breakdown-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 0.75rem;
+}
+
+.breakdown-table th,
+.breakdown-table td {
+  border-bottom: 1px solid var(--border-color);
+  padding: 0.5rem 0.25rem;
+  text-align: left;
+  font-size: 0.95rem;
+}
+
+.breakdown-table th {
+  color: var(--text-secondary);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  font-size: 0.8rem;
+}
+
+.breakdown-table .breakdown-total td {
+  font-weight: 700;
+  border-top: 2px solid var(--border-color);
+}
+

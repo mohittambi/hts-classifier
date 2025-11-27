@@ -3,9 +3,10 @@ import { HTSSearch } from './pages/HTSSearch.js';
 import { FTAData } from './pages/FTAData.js';
 import { GeminiTrade } from './pages/GeminiTrade.js';
 import { GeminiDescription } from './pages/GeminiDescription.js';
+import { TariffCalculator } from './pages/TariffCalculator.js';
 import './App.css';
 
-type Tab = 'search' | 'fta' | 'trade' | 'description';
+type Tab = 'search' | 'fta' | 'trade' | 'description' | 'calculator';
 
 export const App: React.FC = () => {
   const [activeTab, setActiveTab] = useState<Tab>('search');
@@ -41,6 +42,12 @@ export const App: React.FC = () => {
           >
             Gemini Description
           </button>
+          <button
+            className={activeTab === 'calculator' ? 'active' : ''}
+            onClick={() => setActiveTab('calculator')}
+          >
+            Tariff Calculator
+          </button>
         </div>
       </nav>
 
@@ -49,6 +56,7 @@ export const App: React.FC = () => {
         {activeTab === 'fta' && <FTAData />}
         {activeTab === 'trade' && <GeminiTrade />}
         {activeTab === 'description' && <GeminiDescription />}
+        {activeTab === 'calculator' && <TariffCalculator />}
       </div>
     </div>
   );

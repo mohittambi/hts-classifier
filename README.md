@@ -21,6 +21,7 @@ A TypeScript application that downloads Harmonized Tariff Schedule (HTS) data fr
 - Groups data by chapter (first 2 digits of HTS code)
 - Exports separate CSV files for each chapter
 - **Optional**: Saves to PostgreSQL database when configured
+- Built-in **Tariff Calculator** to estimate duty impact using Column 1/Column 2 rates (UI + API)
 
 ## Project Structure
 
@@ -224,6 +225,21 @@ The API server can call Gemini to fetch indicative HTS and trade data for a manu
    ```
 
    `partDescription` (≥10 chars) is required; `mpn` and `manufacturer` are optional. The response always echoes `mpn` (or `NOT PROVIDED`) along with `hts_code_indicative`, `tariff_percentage_indicative`, `country_of_origin_inferred`, `reasoning_summary`, and `sources`.
+
+### Tariff Calculator API + UI
+
+- **Endpoint:** `POST /api/calculator/tariff`
+- **Body:**
+  ```json
+  {
+    "htsCode": "8544.42.9090",
+    "declaredValue": 10000,
+    "country": "CN",
+    "applyReciprocal": false
+  }
+  ```
+- **Response:** Breakdown of Column 1/Column 2 components, percentages, and dollar amounts (USD). Includes `generalRate`, `specialRate`, `column2Rate`, `breakdown[]`, `totalDutyAmount`, and explanatory notes.
+- **Frontend:** The “Tariff Calculator” tab in the HTS Data Portal uses this endpoint. Enter HTS code, declared value, and optionally country/reciprocal toggle to get a duty estimate similar to Flexport’s tariff simulator.
 
 ### Type checking
 

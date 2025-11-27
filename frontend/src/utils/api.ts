@@ -9,6 +9,7 @@ import type {
   StatsResponse,
   GeminiTradeResponse,
   GeminiDescriptionResponse,
+  TariffCalculatorResponse,
 } from '../types/index.js';
 
 const API_BASE_URL = (import.meta as any).env?.VITE_API_URL || '/api';
@@ -92,6 +93,19 @@ export const htsApi = {
    */
   async getGeminiDescriptionData(payload: { partDescription: string; manufacturer?: string; mpn?: string }): Promise<GeminiDescriptionResponse> {
     const response = await api.post<{ data: GeminiDescriptionResponse }>('/gemini/hts-from-description', payload);
+    return response.data.data;
+  },
+
+  /**
+   * Tariff calculator
+   */
+  async calculateTariff(payload: {
+    htsCode: string;
+    declaredValue: number;
+    country?: string;
+    applyReciprocal?: boolean;
+  }): Promise<TariffCalculatorResponse> {
+    const response = await api.post<{ data: TariffCalculatorResponse }>('/calculator/tariff', payload);
     return response.data.data;
   },
 };

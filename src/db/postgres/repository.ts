@@ -274,11 +274,25 @@ export class PostgreSQLHTSRepository implements HTSRepository {
     }
   }
 
+  private normalizeHTSCode(input: string): string {
+    return input.replace(/[^0-9a-z]/gi, '').toUpperCase();
+  }
+
   async getByHTSCode(htsCode: string): Promise<HTSRecord | null> {
     await this.connection.connect();
 
-    const sql = 'SELECT * FROM hts_records WHERE hts_code = $1';
-    const results = await this.connection.query<HTSRecord>(sql, [htsCode]);
+    const normalized = this.normalizeHTSCode(htsCode);
+    if (!normalized) {
+      return null;
+    }
+
+    const sql = `
+      SELECT *
+      FROM hts_records
+      WHERE REGEXP_REPLACE(UPPER(hts_code), '[^0-9A-Z]', '', 'g') = $1
+      LIMIT 1
+    `;
+    const results = await this.connection.query<HTSRecord>(sql, [normalized]);
 
     if (results.length === 0) {
       return null;

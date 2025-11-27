@@ -85,3 +85,36 @@ export interface GeminiDescriptionResponse {
   sources?: string[];
 }
 
+export interface TariffRateInfo {
+  raw: string;
+  percentage: number | null;
+  formatted: string | null;
+}
+
+export interface TariffBreakdownItem {
+  label: string;
+  percentage: number | null;
+  amount: number | null;
+  type: 'duty' | 'fee';
+}
+
+export interface TariffCalculatorResponse {
+  htsCode: string;
+  description: string;
+  country?: string;
+  generalRate: TariffRateInfo;
+  specialRate: TariffRateInfo;
+  column2Rate: TariffRateInfo;
+  totalPercentage: number | null;
+  components: Array<{ label: string; percentage: number | null }>;
+  explanation: string[];
+  reciprocalApplied: boolean;
+  declaredValue: number;
+  currency: string;
+  totalDutyAmount: number | null;
+  totalDutyPercentage: number | null;
+  feesAmount?: number | null;
+  landedCost?: number | null;
+  breakdown: TariffBreakdownItem[];
+}
+
